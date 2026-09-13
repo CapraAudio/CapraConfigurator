@@ -37,6 +37,7 @@ export type ProductModelDefinition = {
   parts: ProductPart[]
   defaultColors: Record<string, string>
   fixedColors: Record<string, string>
+  legacyColorCopies?: Record<string, string[]>
   hiddenSolidIds?: string[]
   metallicSolids: string[]
   fallbackFixedColor: string
@@ -85,7 +86,8 @@ const satyr4Parts: ProductPart[] = [
   { id: 'S014', solidId: 'S014', name: 'Right Baffle', displayCode: 'S4-04', category: 'right-cup', allowedFilamentMaterials: CUP_PART },
   { id: 'S015', solidId: 'S015', name: 'Right Baffle Rim', displayCode: 'S4-03', category: 'right-cup', allowedFilamentMaterials: CUP_PART },
   { id: 'S016', solidId: 'S016', name: 'Right Yoke', displayCode: 'S4-01', category: 'right-cup', allowedFilamentMaterials: CUP_PART },
-  { id: 'S017', solidId: 'S017', name: 'Right Inner Grille - Trim', displayCode: 'S4-10+S4-09', category: 'right-cup', allowedFilamentMaterials: CUP_PART },
+  { id: 'S017', solidId: 'S017', name: 'Right Inner Grille', displayCode: 'S4-10', category: 'right-cup', allowedFilamentMaterials: CUP_PART },
+  { id: 'S087', solidId: 'S087', name: 'Right Trim', displayCode: 'S4-09', category: 'right-cup', allowedFilamentMaterials: CUP_PART },
   { id: 'S018', solidId: 'S018', name: 'Right Outer Grille', displayCode: 'S4-11', category: 'right-cup', allowedFilamentMaterials: CUP_PART },
   { id: 'S021', solidId: 'S021', name: 'Right Spacer', displayCode: 'S4-06', category: 'right-cup', allowedFilamentMaterials: FLEXIBLE_CUP_PART },
   { id: 'S046', solidId: 'S046', name: 'Left Housing', displayCode: 'S4-08', category: 'left-cup', allowedFilamentMaterials: CUP_PART },
@@ -93,7 +95,8 @@ const satyr4Parts: ProductPart[] = [
   { id: 'S055', solidId: 'S055', name: 'Left Baffle', displayCode: 'S4-04', category: 'left-cup', allowedFilamentMaterials: CUP_PART },
   { id: 'S056', solidId: 'S056', name: 'Left Baffle Rim', displayCode: 'S4-03', category: 'left-cup', allowedFilamentMaterials: CUP_PART },
   { id: 'S059', solidId: 'S059', name: 'Left Yoke', displayCode: 'S4-02', category: 'left-cup', allowedFilamentMaterials: CUP_PART },
-  { id: 'S060', solidId: 'S060', name: 'Left Inner Grille + Trim', displayCode: 'S4-10+S4-09', category: 'left-cup', allowedFilamentMaterials: CUP_PART },
+  { id: 'S060', solidId: 'S060', name: 'Left Inner Grille', displayCode: 'S4-10', category: 'left-cup', allowedFilamentMaterials: CUP_PART },
+  { id: 'S088', solidId: 'S088', name: 'Left Trim', displayCode: 'S4-09', category: 'left-cup', allowedFilamentMaterials: CUP_PART },
   { id: 'S061', solidId: 'S061', name: 'Left Outer Grille', displayCode: 'S4-11', category: 'left-cup', allowedFilamentMaterials: CUP_PART },
   { id: 'S063', solidId: 'S063', name: 'Left Spacer', displayCode: 'S4-06', category: 'left-cup', allowedFilamentMaterials: FLEXIBLE_CUP_PART },
 ]
@@ -111,6 +114,7 @@ const satyr4Defaults: Record<string, string> = {
   S015: '#43A047',
   S016: '#43A047',
   S017: '#43A047',
+  S087: '#43A047',
   S018: '#171719',
   S021: '#43A047',
   S046: '#171719',
@@ -119,6 +123,7 @@ const satyr4Defaults: Record<string, string> = {
   S056: '#43A047',
   S059: '#43A047',
   S060: '#43A047',
+  S088: '#43A047',
   S061: '#171719',
   S063: '#43A047',
 }
@@ -145,7 +150,8 @@ export const SATYR_4: ProductModelDefinition = {
     S010: '#F5F5F6', S051: '#F5F5F6',
     S044: '#171719', S086: '#171719',
   },
-  metallicSolids: ['S009', 'S010', 'S050', 'S051', 'S016', 'S017', 'S018', 'S059', 'S060', 'S061'],
+  legacyColorCopies: { S017: ['S087'], S060: ['S088'] },
+  metallicSolids: ['S009', 'S010', 'S050', 'S051', 'S016', 'S017', 'S087', 'S018', 'S059', 'S060', 'S088', 'S061'],
   fallbackFixedColor: '#625F59',
 }
 
@@ -372,7 +378,7 @@ export const LEGACY_GROUPS: Record<string, string[]> = {
   baffles: ['S014', 'S055'],
   'pad-rings': ['S015', 'S056'],
   yokes: ['S016', 'S059'],
-  'inner-grilles': ['S017', 'S060'],
+  'inner-grilles': ['S017', 'S087', 'S060', 'S088'],
   'outer-grilles': ['S018', 'S061'],
   spacers: ['S021', 'S063'],
   'left-housing': ['S046'],

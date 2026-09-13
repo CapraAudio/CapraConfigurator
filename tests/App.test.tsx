@@ -126,7 +126,7 @@ describe('Open-Omega model', () => {
     window.history.replaceState({}, '', '/?model=satyr-4')
     render(<App />)
     expect(screen.getByRole('combobox', { name: 'Headphone model' })).toHaveValue('satyr-4')
-    expect(screen.getByText('Satyr 4 · 22 customizable parts')).toBeVisible()
+    expect(screen.getByText('Satyr 4 · 24 customizable parts')).toBeVisible()
     expect(screen.getByRole('link', { name: /Get print files Printables/i })).toHaveAttribute('href', 'https://www.printables.com/model/1548276-satyr-4-diy-hifi-headphones')
   })
 
@@ -163,13 +163,27 @@ describe('Satyr 4 guide labels', () => {
       S004: ['Left Adjustment Arm', 'H3-03'], S005: ['Comfort Strap', 'H3-02'],
       S006: ['Right Housing', 'S4-07'], S013: ['Right Driver Plate', 'S4-05'],
       S014: ['Right Baffle', 'S4-04'], S015: ['Right Baffle Rim', 'S4-03'],
-      S016: ['Right Yoke', 'S4-01'], S017: ['Right Inner Grille - Trim', 'S4-10+S4-09'],
+      S016: ['Right Yoke', 'S4-01'], S017: ['Right Inner Grille', 'S4-10'],
+      S087: ['Right Trim', 'S4-09'],
       S018: ['Right Outer Grille', 'S4-11'], S021: ['Right Spacer', 'S4-06'],
       S046: ['Left Housing', 'S4-08'], S054: ['Left Driver Plate', 'S4-05'],
       S055: ['Left Baffle', 'S4-04'], S056: ['Left Baffle Rim', 'S4-03'],
-      S059: ['Left Yoke', 'S4-02'], S060: ['Left Inner Grille + Trim', 'S4-10+S4-09'],
+      S059: ['Left Yoke', 'S4-02'], S060: ['Left Inner Grille', 'S4-10'],
+      S088: ['Left Trim', 'S4-09'],
       S061: ['Left Outer Grille', 'S4-11'], S063: ['Left Spacer', 'S4-06'],
     })
+  })
+
+  it('keeps prior Satyr links compatible by copying combined grille colors to the new trims', () => {
+    const config = btoa(JSON.stringify({ v: 2, modelId: 'satyr-4', colors: { S017: '#E53935', S060: '#1E88E5' } }))
+    window.history.replaceState({}, '', `/?config=${encodeURIComponent(config)}`)
+    render(<App />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Right Cup' }))
+    fireEvent.click(screen.getByRole('button', { name: /Right Trim/ }))
+    expect(screen.getByText('#E53935')).toBeVisible()
+    fireEvent.click(screen.getByRole('tab', { name: 'Left Cup' }))
+    fireEvent.click(screen.getByRole('button', { name: /Left Trim/ }))
+    expect(screen.getByText('#1E88E5')).toBeVisible()
   })
 })
 

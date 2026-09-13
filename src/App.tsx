@@ -30,11 +30,20 @@ function decodeJson(value: string): unknown { return JSON.parse(atob(value)) }
 function sanitizeColors(model: ProductModelDefinition, input: unknown) {
   const colors = { ...model.defaultColors }
   if (!input || typeof input !== 'object') return colors
+  const inputColors = input as Record<string, unknown>
   for (const part of model.parts) {
-    const value = (input as Record<string, unknown>)[part.id]
+    const value = inputColors[part.id]
     if (typeof value !== 'string') continue
     const normalized = normalizeHex(value)
     if (normalized) colors[part.id] = normalized
+  }
+  for (const [sourceId, destinationIds] of Object.entries(model.legacyColorCopies ?? {})) {
+    if (typeof inputColors[sourceId] !== 'string') continue
+    const sourceColor = normalizeHex(inputColors[sourceId])
+    if (!sourceColor) continue
+    destinationIds.forEach((destinationId) => {
+      if (inputColors[destinationId] === undefined) colors[destinationId] = sourceColor
+    })
   }
   return colors
 }

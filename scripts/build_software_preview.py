@@ -7,8 +7,8 @@ from PIL import Image, ImageDraw
 
 SATYR_CUSTOMIZABLE_SOLIDS = [
     'S000', 'S001', 'S002', 'S003', 'S004', 'S005',
-    'S006', 'S013', 'S014', 'S015', 'S016', 'S017', 'S018', 'S021',
-    'S046', 'S054', 'S055', 'S056', 'S059', 'S060', 'S061', 'S063',
+    'S006', 'S013', 'S014', 'S015', 'S016', 'S017', 'S087', 'S018', 'S021',
+    'S046', 'S054', 'S055', 'S056', 'S059', 'S060', 'S088', 'S061', 'S063',
 ]
 
 parser = argparse.ArgumentParser()

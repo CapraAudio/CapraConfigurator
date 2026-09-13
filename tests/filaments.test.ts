@@ -36,10 +36,12 @@ describe('material metadata and grouping', () => {
     expect(materials.S002).toEqual(['petg', 'pctg'])
     expect(materials.S005).toEqual(['tpu-95a'])
     expect(materials.S006).toEqual(['petg', 'pctg', 'abs', 'asa', 'pla'])
+    expect(materials.S087).toEqual(['petg', 'pctg', 'abs', 'asa', 'pla'])
     expect(materials.S021).toEqual(['petg', 'pctg', 'abs', 'asa', 'pla', 'tpu-95a'])
     expect(materials.S046).toEqual(['petg', 'pctg', 'abs', 'asa', 'pla'])
+    expect(materials.S088).toEqual(['petg', 'pctg', 'abs', 'asa', 'pla'])
     expect(materials.S063).toEqual(['petg', 'pctg', 'abs', 'asa', 'pla', 'tpu-95a'])
-    expect(Object.keys(materials)).toHaveLength(22)
+    expect(Object.keys(materials)).toHaveLength(24)
   })
 
   it('deduplicates identical color and material combinations while retaining parts', () => {
