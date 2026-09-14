@@ -21,6 +21,20 @@ export type ColorOption = {
   hex: string
 }
 
+export type ProductVariantOption = {
+  id: string
+  name: string
+  solidIdsByPart: Record<string, string[]>
+}
+
+export type ProductVariantGroup = {
+  id: string
+  label: string
+  partIds: string[]
+  defaultOptionId: string
+  options: ProductVariantOption[]
+}
+
 export type ProductModelDefinition = {
   id: string
   name: string
@@ -38,6 +52,7 @@ export type ProductModelDefinition = {
   defaultColors: Record<string, string>
   fixedColors: Record<string, string>
   legacyColorCopies?: Record<string, string[]>
+  variantGroups?: ProductVariantGroup[]
   hiddenSolidIds?: string[]
   metallicSolids: string[]
   fallbackFixedColor: string
@@ -47,6 +62,7 @@ export type ProductConfigV2 = {
   v: 2
   modelId: string
   colors: Record<string, string>
+  variants?: Record<string, string>
 }
 
 export const PART_CATEGORIES: Array<{ id: PartCategory; name: string }> = [
@@ -151,7 +167,22 @@ export const SATYR_4: ProductModelDefinition = {
     S044: '#171719', S086: '#171719',
   },
   legacyColorCopies: { S017: ['S087'], S060: ['S088'] },
-  metallicSolids: ['S009', 'S010', 'S050', 'S051', 'S016', 'S017', 'S087', 'S018', 'S059', 'S060', 'S088', 'S061'],
+  variantGroups: [{
+    id: 'outer-grille-style',
+    label: 'Outer grille style',
+    partIds: ['S018', 'S061'],
+    defaultOptionId: 'stock',
+    options: [
+      { id: 'stock', name: 'Stock', solidIdsByPart: { S018: ['S018'], S061: ['S061'] } },
+      { id: 'blade-runner', name: 'Blade Runner', solidIdsByPart: { S018: ['R100'], S061: ['R101'] } },
+      { id: 'brutalist', name: 'Brutalist', solidIdsByPart: { S018: ['R102'], S061: ['R103'] } },
+      { id: 'steam-punk', name: 'Steam Punk', solidIdsByPart: { S018: ['R104'], S061: ['R105'] } },
+    ],
+  }],
+  metallicSolids: [
+    'S009', 'S010', 'S050', 'S051', 'S016', 'S017', 'S087', 'S018',
+    'S059', 'S060', 'S088', 'S061', 'R100', 'R101', 'R102', 'R103', 'R104', 'R105',
+  ],
   fallbackFixedColor: '#625F59',
 }
 

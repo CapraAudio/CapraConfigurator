@@ -185,6 +185,76 @@ describe('Satyr 4 guide labels', () => {
     fireEvent.click(screen.getByRole('button', { name: /Left Trim/ }))
     expect(screen.getByText('#1E88E5')).toBeVisible()
   })
+
+  it('offers one shared outer-grille style across both cups', () => {
+    const variantGroup = SATYR_4.variantGroups?.[0]
+    expect(variantGroup).toMatchObject({
+      id: 'outer-grille-style',
+      defaultOptionId: 'stock',
+      partIds: ['S018', 'S061'],
+    })
+    expect(variantGroup?.options.map((option) => option.name)).toEqual([
+      'Stock', 'Blade Runner', 'Brutalist', 'Steam Punk',
+    ])
+
+    render(<App />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Left Cup' }))
+    const leftStyle = screen.getByRole('combobox', { name: 'Left Outer Grille style' })
+    fireEvent.change(leftStyle, { target: { value: 'blade-runner' } })
+    expect(leftStyle).toHaveValue('blade-runner')
+    expect(screen.getByRole('button', { name: 'Left Outer Grille S4-11' })).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Set Left Outer Grille to Red' }))
+    fireEvent.change(leftStyle, { target: { value: 'brutalist' } })
+    expect(screen.getByText('#E53935')).toBeVisible()
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Right Cup' }))
+    expect(screen.getByRole('combobox', { name: 'Right Outer Grille style' })).toHaveValue('brutalist')
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    expect(screen.getByRole('combobox', { name: 'Right Outer Grille style' })).toHaveValue('stock')
+  })
+
+  it('restores a shared grille style from a version-2 link', () => {
+    const config = btoa(JSON.stringify({
+      v: 2,
+      modelId: 'satyr-4',
+      colors: { S018: '#E53935', S061: '#1E88E5' },
+      variants: { 'outer-grille-style': 'steam-punk' },
+    }))
+    window.history.replaceState({}, '', `/?config=${encodeURIComponent(config)}`)
+    render(<App />)
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Right Cup' }))
+    expect(screen.getByRole('combobox', { name: 'Right Outer Grille style' })).toHaveValue('steam-punk')
+    fireEvent.click(screen.getByRole('button', { name: /Right Outer Grille/ }))
+    expect(screen.getByText('#E53935')).toBeVisible()
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Left Cup' }))
+    expect(screen.getByRole('combobox', { name: 'Left Outer Grille style' })).toHaveValue('steam-punk')
+    fireEvent.click(screen.getByRole('button', { name: /Left Outer Grille/ }))
+    expect(screen.getByText('#1E88E5')).toBeVisible()
+  })
+
+  it('includes the shared grille style when creating a colorway link', () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+    })
+    render(<App />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Right Cup' }))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Right Outer Grille style' }), {
+      target: { value: 'blade-runner' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Share this colorway' }))
+
+    const encoded = new URLSearchParams(window.location.search).get('config')
+    expect(encoded).toBeTruthy()
+    expect(JSON.parse(atob(encoded!))).toMatchObject({
+      v: 2,
+      modelId: 'satyr-4',
+      variants: { 'outer-grille-style': 'blade-runner' },
+    })
+  })
 })
 
 describe('183X stock and replacement model', () => {

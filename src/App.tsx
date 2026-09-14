@@ -48,6 +48,21 @@ function sanitizeColors(model: ProductModelDefinition, input: unknown) {
   return colors
 }
 
+function defaultVariants(model: ProductModelDefinition) {
+  return Object.fromEntries((model.variantGroups ?? []).map((group) => [group.id, group.defaultOptionId]))
+}
+
+function sanitizeVariants(model: ProductModelDefinition, input: unknown) {
+  const variants = defaultVariants(model)
+  if (!input || typeof input !== 'object') return variants
+  const inputVariants = input as Record<string, unknown>
+  for (const group of model.variantGroups ?? []) {
+    const value = inputVariants[group.id]
+    if (typeof value === 'string' && group.options.some((option) => option.id === value)) variants[group.id] = value
+  }
+  return variants
+}
+
 function readInitialConfig(): ProductConfigV2 {
   const params = new URLSearchParams(window.location.search)
   const encodedConfig = params.get('config')
@@ -55,14 +70,24 @@ function readInitialConfig(): ProductConfigV2 {
     try {
       const parsed = decodeJson(encodedConfig) as Partial<ProductConfigV2>
       const model = typeof parsed.modelId === 'string' ? PRODUCT_MODEL_BY_ID[parsed.modelId] : undefined
-      if (parsed.v === 2 && model) return { v: 2, modelId: model.id, colors: sanitizeColors(model, parsed.colors) }
+      if (parsed.v === 2 && model) return {
+        v: 2,
+        modelId: model.id,
+        colors: sanitizeColors(model, parsed.colors),
+        variants: sanitizeVariants(model, parsed.variants),
+      }
     } catch { /* Fall through to legacy/default handling. */ }
   }
 
   const linkedModel = params.get('model')
   const requestedModel = linkedModel ? PRODUCT_MODEL_BY_ID[linkedModel] : undefined
   if (requestedModel) {
-    return { v: 2, modelId: requestedModel.id, colors: { ...requestedModel.defaultColors } }
+    return {
+      v: 2,
+      modelId: requestedModel.id,
+      colors: { ...requestedModel.defaultColors },
+      variants: defaultVariants(requestedModel),
+    }
   }
 
   const encodedLegacy = params.get('colors')
@@ -76,10 +101,15 @@ function readInitialConfig(): ProductConfigV2 {
         if (!color) continue
         for (const solidId of solidIds) colors[solidId] = color.toUpperCase()
       }
-      return { v: 2, modelId: SATYR_4.id, colors }
+      return { v: 2, modelId: SATYR_4.id, colors, variants: defaultVariants(SATYR_4) }
     } catch { /* Malformed legacy links safely use the site default. */ }
   }
-  return { v: 2, modelId: DEFAULT_PRODUCT_MODEL.id, colors: { ...DEFAULT_PRODUCT_MODEL.defaultColors } }
+  return {
+    v: 2,
+    modelId: DEFAULT_PRODUCT_MODEL.id,
+    colors: { ...DEFAULT_PRODUCT_MODEL.defaultColors },
+    variants: defaultVariants(DEFAULT_PRODUCT_MODEL),
+  }
 }
 
 function setModelParameter(url: URL, modelId: string) {
@@ -155,17 +185,35 @@ function meshIdForMesh(name: string) {
 
 type MeshBinding = {
   part: ProductModelDefinition['parts'][number]
-  role: 'direct' | 'stock' | 'stock-accessory' | 'replacement'
+  role: 'direct' | 'stock' | 'stock-accessory' | 'replacement' | 'variant'
+  variantGroupId?: string
+  variantOptionId?: string
 }
 
 function buildMeshBindings(definition: ProductModelDefinition) {
   const bindings = new Map<string, MeshBinding>()
+  const variantPartIds = new Set((definition.variantGroups ?? []).flatMap((group) => group.partIds))
   definition.parts.forEach((part) => {
+    if (variantPartIds.has(part.id)) return
     const hasReplacement = Boolean(part.replacementSolidIds?.length)
     const stockIds = part.stockSolidIds ?? [part.solidId]
     stockIds.forEach((meshId) => bindings.set(meshId, { part, role: hasReplacement ? 'stock' : 'direct' }))
     part.stockAccessorySolidIds?.forEach((meshId) => bindings.set(meshId, { part, role: 'stock-accessory' }))
     part.replacementSolidIds?.forEach((meshId) => bindings.set(meshId, { part, role: 'replacement' }))
+  })
+  definition.variantGroups?.forEach((group) => {
+    group.options.forEach((option) => {
+      Object.entries(option.solidIdsByPart).forEach(([partId, meshIds]) => {
+        const part = definition.parts.find((candidate) => candidate.id === partId)
+        if (!part) return
+        meshIds.forEach((meshId) => bindings.set(meshId, {
+          part,
+          role: 'variant',
+          variantGroupId: group.id,
+          variantOptionId: option.id,
+        }))
+      })
+    })
   })
   return bindings
 }
@@ -196,7 +244,12 @@ function isReplacementActive(definition: ProductModelDefinition, colorway: Color
   return current !== definition.defaultColors[part.id].toUpperCase()
 }
 
-function applyThreeColors(model: THREE.Object3D, definition: ProductModelDefinition, colorway: Colorway) {
+function applyThreeColors(
+  model: THREE.Object3D,
+  definition: ProductModelDefinition,
+  colorway: Colorway,
+  variants: Record<string, string>,
+) {
   const bindings = buildMeshBindings(definition)
   model.traverse((object) => {
     if (!(object instanceof THREE.Mesh) || object.userData.selectionOverlay) return
@@ -210,17 +263,23 @@ function applyThreeColors(model: THREE.Object3D, definition: ProductModelDefinit
     let color = definition.fixedColors[meshId] ?? definition.fallbackFixedColor
     object.visible = true
     if (binding) {
-      const replacementActive = isReplacementActive(definition, colorway, binding.part)
       const currentColor = colorway[binding.part.id] ?? definition.defaultColors[binding.part.id]
-      if (binding.role === 'replacement') {
-        object.visible = replacementActive
+      if (binding.role === 'variant') {
+        const selectedVariant = variants[binding.variantGroupId ?? '']
+        object.visible = selectedVariant === binding.variantOptionId
         color = currentColor
-      } else if (binding.role === 'stock' || binding.role === 'stock-accessory') {
-        object.visible = !replacementActive
-        color = binding.role === 'stock-accessory'
-          ? definition.fixedColors[meshId] ?? definition.fallbackFixedColor
-          : definition.defaultColors[binding.part.id]
-      } else color = currentColor
+      } else {
+        const replacementActive = isReplacementActive(definition, colorway, binding.part)
+        if (binding.role === 'replacement') {
+          object.visible = replacementActive
+          color = currentColor
+        } else if (binding.role === 'stock' || binding.role === 'stock-accessory') {
+          object.visible = !replacementActive
+          color = binding.role === 'stock-accessory'
+            ? definition.fixedColors[meshId] ?? definition.fallbackFixedColor
+            : definition.defaultColors[binding.part.id]
+        } else color = currentColor
+      }
     }
     const materials = Array.isArray(object.material) ? object.material : [object.material]
     materials.forEach((material) => {
@@ -323,9 +382,10 @@ function doublePulse(elapsedMilliseconds: number) {
   return 0
 }
 
-function ThreePreview({ definition, colorway, canvasRef, theme, selectedPartId, selectionPulseKey, onSelectPart }: {
+function ThreePreview({ definition, colorway, variants, canvasRef, theme, selectedPartId, selectionPulseKey, onSelectPart }: {
   definition: ProductModelDefinition
   colorway: Colorway
+  variants: Record<string, string>
   canvasRef: React.RefObject<HTMLCanvasElement>
   theme: Theme
   selectedPartId: string
@@ -337,12 +397,14 @@ function ThreePreview({ definition, colorway, canvasRef, theme, selectedPartId, 
   const sceneRef = useRef<THREE.Scene | null>(null)
   const latestTheme = useRef(theme)
   const latestColorway = useRef(colorway)
+  const latestVariants = useRef(variants)
   const latestSelectedSolid = useRef(selectedPartId)
   const latestOnSelectPart = useRef(onSelectPart)
   const selectionPulse = useRef<{ solidId: string; startedAt: number | null }>({ solidId: selectedPartId, startedAt: null })
   const reduceMotion = useRef(window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   latestTheme.current = theme
   latestColorway.current = colorway
+  latestVariants.current = variants
   latestSelectedSolid.current = selectedPartId
   latestOnSelectPart.current = onSelectPart
 
@@ -473,7 +535,7 @@ function ThreePreview({ definition, colorway, canvasRef, theme, selectedPartId, 
         selectionOverlays.push({ solid, material })
       })
       modelRef.current = model
-      applyThreeColors(model, definition, latestColorway.current)
+      applyThreeColors(model, definition, latestColorway.current, latestVariants.current)
       const originalBounds = new THREE.Box3().setFromObject(model)
       model.position.sub(originalBounds.getCenter(new THREE.Vector3()))
       holder = new THREE.Group()
@@ -536,7 +598,9 @@ function ThreePreview({ definition, colorway, canvasRef, theme, selectedPartId, 
     }
   }, [canvasRef, definition])
 
-  useEffect(() => { if (modelRef.current) applyThreeColors(modelRef.current, definition, colorway) }, [colorway, definition])
+  useEffect(() => {
+    if (modelRef.current) applyThreeColors(modelRef.current, definition, colorway, variants)
+  }, [colorway, definition, variants])
   useEffect(() => {
     if (sceneRef.current) sceneRef.current.background = new THREE.Color(theme === 'dark' ? '#181816' : '#E8E4DC')
   }, [theme])
@@ -669,6 +733,7 @@ export default function App() {
   const [modelId, setModelId] = useState(initialConfig.modelId)
   const model = PRODUCT_MODEL_BY_ID[modelId] ?? DEFAULT_PRODUCT_MODEL
   const [colorway, setColorway] = useState<Colorway>(initialConfig.colors)
+  const [variants, setVariants] = useState<Record<string, string>>(initialConfig.variants ?? {})
   const [theme, setTheme] = useState<Theme>(readTheme)
   const [category, setCategory] = useState<PartCategory>('headband')
   const [selectedPart, setSelectedPart] = useState(model.parts[0].id)
@@ -694,6 +759,7 @@ export default function App() {
       const restoredModel = PRODUCT_MODEL_BY_ID[config.modelId] ?? DEFAULT_PRODUCT_MODEL
       setModelId(restoredModel.id)
       setColorway(config.colors)
+      setVariants(config.variants ?? defaultVariants(restoredModel))
       setCategory('headband')
       setSelectedPart(restoredModel.parts[0].id)
       setSelectionPulseKey(0)
@@ -726,6 +792,7 @@ export default function App() {
     if (!nextModel) return
     setModelId(nextModel.id)
     setColorway({ ...nextModel.defaultColors })
+    setVariants(defaultVariants(nextModel))
     setCategory('headband')
     setSelectedPart(nextModel.parts[0].id)
     setSelectionPulseKey(0)
@@ -737,6 +804,7 @@ export default function App() {
   }
   function reset() {
     setColorway({ ...model.defaultColors })
+    setVariants(defaultVariants(model))
     const url = new URL(window.location.href)
     url.searchParams.delete('config')
     url.searchParams.delete('colors')
@@ -744,7 +812,7 @@ export default function App() {
     window.history.replaceState({}, '', url)
   }
   async function share() {
-    const config: ProductConfigV2 = { v: 2, modelId: model.id, colors: colorway }
+    const config: ProductConfigV2 = { v: 2, modelId: model.id, colors: colorway, variants }
     const url = new URL(window.location.href)
     url.searchParams.delete('colors')
     setModelParameter(url, model.id)
@@ -755,6 +823,15 @@ export default function App() {
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1800)
     } catch { window.prompt('Copy your colorway link', url.toString()) }
+  }
+  function chooseVariant(groupId: string, optionId: string, partId: string) {
+    const group = model.variantGroups?.find((candidate) => candidate.id === groupId)
+    const part = model.parts.find((candidate) => candidate.id === partId)
+    if (!part || !group?.partIds.includes(partId) || !group.options.some((option) => option.id === optionId)) return
+    setCategory(part.category)
+    setSelectedPart(part.id)
+    setVariants((previous) => ({ ...previous, [groupId]: optionId }))
+    setSelectionPulseKey((value) => value + 1)
   }
   async function download() {
     const canvas = canvasRef.current
@@ -829,7 +906,7 @@ export default function App() {
 
     <section className="configurator">
       <div className="product-area">
-        <ThreePreview definition={model} colorway={colorway} canvasRef={canvasRef} theme={theme} selectedPartId={currentPart.id} selectionPulseKey={selectionPulseKey} onSelectPart={choosePart} />
+        <ThreePreview definition={model} colorway={colorway} variants={variants} canvasRef={canvasRef} theme={theme} selectedPartId={currentPart.id} selectionPulseKey={selectionPulseKey} onSelectPart={choosePart} />
         <div className="preview-footer"><div><span>Current model</span><strong>{model.name} · {model.parts.length} customizable parts</strong><small className={model.isCapraHeadphone ? 'model-credit' : 'model-credit external-design'}>{model.ownershipNotice}</small></div><div className="preview-actions">{model.printFilesUrl && <a href={model.printFilesUrl} target="_blank" rel="noopener noreferrer">Get print files <small>{model.printFilesSource}</small></a>}<button onClick={download}>Download PNG</button></div></div>
       </div>
 
@@ -839,9 +916,23 @@ export default function App() {
           {PART_CATEGORIES.map((item) => <button key={item.id} id={`category-${item.id}`} type="button" role="tab" aria-selected={category === item.id} aria-controls="category-parts" className={category === item.id ? 'active' : ''} onClick={() => chooseCategory(item.id)}>{item.name}</button>)}
         </div>
         <div className="part-grid" id="category-parts" role="tabpanel" aria-labelledby={`category-${category}`}>
-          {visibleParts.map((part) => <button key={part.id} type="button" aria-pressed={selectedPart === part.id} className={selectedPart === part.id ? 'active' : ''} onClick={() => choosePart(part.id)}>
-            <i style={{ background: colorway[part.id] }} /><span>{part.name}</span>{(part.displayCode || !part.hideSolidId) && <small>{part.displayCode ?? part.solidId}</small>}
-          </button>)}
+          {visibleParts.map((part) => {
+            const variantGroup = model.variantGroups?.find((group) => group.partIds.includes(part.id))
+            const partButton = <button type="button" aria-pressed={selectedPart === part.id} className={selectedPart === part.id ? 'active' : ''} onClick={() => choosePart(part.id)}>
+              <i style={{ background: colorway[part.id] }} /><span>{part.name}</span>{(part.displayCode || !part.hideSolidId) && <small>{part.displayCode ?? part.solidId}</small>}
+            </button>
+            if (!variantGroup) return <div className="part-control" key={part.id}>{partButton}</div>
+            return <div className={`part-control part-control-with-variant${selectedPart === part.id ? ' active' : ''}`} key={part.id}>
+              {partButton}
+              <select
+                aria-label={`${part.name} style`}
+                value={variants[variantGroup.id] ?? variantGroup.defaultOptionId}
+                onChange={(event) => chooseVariant(variantGroup.id, event.target.value, part.id)}
+              >
+                {variantGroup.options.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
+              </select>
+            </div>
+          })}
         </div>
 
         <div className="color-section">
